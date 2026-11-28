@@ -1,6 +1,5 @@
 from fastapi import FastAPI,status
-from backend.schemas.invoice import invoiceCreate
-
+from backend.api.routes import health, invoices
 
 app = FastAPI(
     title = "InvoiceGuard AI",
@@ -9,21 +8,14 @@ app = FastAPI(
 )
 
 
+app.include_router(
+    health.router,
+    prefix="/api/v1",
+    tags=["Health"]
+)
 
-@app.get("/api/health",status_code=status.HTTP_200_OK)
-async def health_check():
-    return{
-        "status":"ok",
-        "application":"InvoiceGuard AI",
-        "version":"0.1.0"
-    }
-
-
-@app.post("/api/v1/invoices")
-async def create_invoice(invoice:invoiceCreate):
-    return{
-        "message":"Invoice created successfully",
-        "invoice_number": invoice.Invoice_number,
-        "vendor_name": invoice.vendor_name,
-        "total_amount":str(invoice.total_amount)
-    }
+app.include_router(
+    invoices.router,
+    prefix = "/api/v1",
+    tags = ["Invoices"]
+)
