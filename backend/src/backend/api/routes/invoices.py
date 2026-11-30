@@ -4,7 +4,7 @@ from backend.schemas.invoice import invoiceCreate , invoiceResponse ,invoiceList
 from sqlalchemy.orm import Session
 from backend.db.dependencies import get_db
 from backend.models.invoices import Invoice
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError,SQLAlchemyError
 from sqlalchemy import func,select
 from uuid import UUID
 
@@ -34,6 +34,13 @@ async def create_invoice(
     db.commit()
     db.refresh(db_invoice)
     return db_invoice
+
+ except IntegrityError as exc:
+   db.rollback()
+   raise HTTPException(
+     status_code=status.HTTP_409_CONFLICT,
+     detail="An invoice with this number already exists for this vendor.",
+   )from exc
 
  except SQLAlchemyError as exc:
     db.rollback()

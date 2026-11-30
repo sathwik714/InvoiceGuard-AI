@@ -112,3 +112,92 @@ def test_list_invoices_with_pagination(client):
     assert data["limit"] == 1
     assert data["offset"] == 0
 
+
+def test_get_invoice_with_invalid_uuid_returns_422(client):
+    response = client.get("/api/v1/invoices/not-a-valid-uuid")
+
+    assert response.status_code == 422
+
+
+
+def test_list_invoices_rejects_zero_limit(client):
+    response = client.get(
+        "/api/v1/invoices",
+        params={"limit": 0},
+    )
+
+    assert response.status_code == 422
+
+
+def test_list_invoices_rejects_limit_above_100(client):
+    response = client.get(
+        "/api/v1/invoices",
+        params={"limit": 101},
+    )
+
+    assert response.status_code == 422
+
+
+
+def test_list_invoices_with_large_offset_returns_empty_items(client):
+    response = client.get(
+        "/api/v1/invoices",
+        params={"limit": 20, "offset": 100},
+    )
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert data["items"] == []
+    assert data["total"] == 0
+    assert data["limit"] == 20
+    assert data["offset"] == 100
+
+
+def test_create_duplicate_invoice_returns_409(client):
+    invoice_data = {
+        "invoice_number": "INV-100",
+        "vendor_name": "ABC Ltd",
+        "total_amount": "1500.00",
+    }
+
+    first_response = client.post(
+        "/api/v1/invoices",
+        json=invoice_data,
+    )
+
+    second_response = client.post(
+        "/api/v1/invoices",
+        json=invoice_data,
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 409
+
+
+def test_same_invoice_number_different_vendors_allowed(client):
+    first_invoice = {
+        "invoice_number": "INV-200",
+        "vendor_name": "ABC Ltd",
+        "total_amount": "1500.00",
+    }
+
+    second_invoice = {
+        "invoice_number": "INV-200",
+        "vendor_name": "XYZ Ltd",
+        "total_amount": "2000.00",
+    }
+
+    first_response = client.post(
+        "/api/v1/invoices",
+        json=first_invoice,
+    )
+
+    second_response = client.post(
+        "/api/v1/invoices",
+        json=second_invoice,
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 201

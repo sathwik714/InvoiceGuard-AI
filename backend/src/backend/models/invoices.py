@@ -6,7 +6,7 @@ from sqlalchemy import (
     DateTime,
     Numeric,
     String,
-    UUID,
+    UniqueConstraint,
     Uuid,
     func,
 )
@@ -21,6 +21,11 @@ class Invoice(Base):
         CheckConstraint(
             "total_amount > 0", 
             name="check_total_amount_positive",
+        ),
+        UniqueConstraint(
+            "vendor_name",
+            "invoice_number",
+            name = "uq_invoice_vendor_number"
         ),
     )
 
