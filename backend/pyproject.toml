@@ -26,3 +26,14 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = "backend"
 module-root = "src"
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-ra"
