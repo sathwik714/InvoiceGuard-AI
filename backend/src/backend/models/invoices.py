@@ -1,5 +1,7 @@
 import uuid
 from decimal import Decimal
+from sqlalchemy import Enum as SQLAlchemyEnum
+from backend.models.enums import InvoiceStatus
 
 from sqlalchemy import (
     CheckConstraint,
@@ -46,10 +48,26 @@ class Invoice(Base):
         
     )
 
-    total_amount:Mapped[Decimal] = mapped_column(
-        Numeric(14, 2),
-        nullable=False,
+    total_amount: Mapped[Decimal] = mapped_column(
+    Numeric(14, 2),
+    nullable=False,
     )
+
+    status:Mapped[InvoiceStatus] = mapped_column(
+    SQLAlchemyEnum(
+        InvoiceStatus,
+        name="invoice_status",
+        native_enum=False,
+        create_constraint=True,
+        values_callable=lambda enum_cls: [
+            status.value for status in enum_cls
+        ],
+    ),
+    default=InvoiceStatus.RECEIVED,
+    server_default=InvoiceStatus.RECEIVED.value,
+    nullable=False,
+    )
+    
 
     created_at:Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),
@@ -60,5 +78,6 @@ class Invoice(Base):
     updated_at:Mapped[DateTime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
+        onupdate=func.now(),
         nullable=False,
     )

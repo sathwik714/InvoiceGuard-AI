@@ -5,7 +5,8 @@ from alembic import context
 
 from backend.db.base import Base
 from backend.db.session import engine
-from backend.models import invoices 
+from backend.models import invoices ,invoice_status_history
+from backend.models import purchase_orders
 
 
 # Access Alembic configuration

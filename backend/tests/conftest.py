@@ -10,6 +10,7 @@ from backend.db.base import Base
 from backend.db.dependencies import get_db
 from backend.main import app
 from backend.models.invoices import Invoice
+from backend.models.invoice_status_history import InvoiceStatusHistory
 
 
 @pytest.fixture(scope="session")

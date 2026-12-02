@@ -1,4 +1,7 @@
+from sqlalchemy import select
+from uuid import UUID,uuid4
 
+from backend.models.invoice_status_history import InvoiceStatusHistory
 def test_health_check(client):
     response = client.get("/api/v1/health")
 
@@ -201,3 +204,197 @@ def test_same_invoice_number_different_vendors_allowed(client):
 
     assert first_response.status_code == 201
     assert second_response.status_code == 201
+
+
+
+def test_update_invoice_status_to_processing(client):
+    create_response = client.post(
+        "/api/v1/invoices",
+        json={
+            "invoice_number": "INV-STATUS-1",
+            "vendor_name": "Status Test Vendor",
+            "total_amount": "1000.00",
+        },
+    )
+
+    invoice_id = UUID(create_response.json()["id"])
+
+    response = client.patch(
+        f"/api/v1/invoices/{invoice_id}/status",
+        json={"status": "processing"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "processing"
+
+
+def test_invalid_invoice_status_transition_returns_409(client,db_session):
+    create_response = client.post(
+        "/api/v1/invoices",
+        json={
+            "invoice_number": "INV-STATUS-2",
+            "vendor_name": "Status Test Vendor",
+            "total_amount": "1000.00",
+        },
+    )
+
+    invoice_id = UUID(create_response.json()["id"])
+
+    response = client.patch(
+        f"/api/v1/invoices/{invoice_id}/status",
+        json={"status": "approved"},
+    )
+
+    assert response.status_code == 409
+
+    invoice_id = UUID(create_response.json()["id"])
+
+    history = db_session.scalars(
+        select(InvoiceStatusHistory).where(
+            InvoiceStatusHistory.invoice_id == invoice_id
+        )
+    ).all()
+
+    assert len(history) == 1
+    assert history[0].previous_status is None
+    assert history[0].new_status == "received" 
+
+
+def test_update_status_for_missing_invoice_returns_404(client):
+    response = client.patch(
+        "/api/v1/invoices/00000000-0000-0000-0000-000000000001/status",
+        json={"status": "processing"},
+    )
+
+    assert response.status_code == 404
+
+
+def test_update_invoice_with_unknown_status_returns_422(client):
+    create_response = client.post(
+        "/api/v1/invoices",
+        json={
+            "invoice_number": "INV-STATUS-3",
+            "vendor_name": "Status Test Vendor",
+            "total_amount": "1000.00",
+        },
+    )
+
+    invoice_id = create_response.json()["id"]
+
+    response = client.patch(
+        f"/api/v1/invoices/{invoice_id}/status",
+        json={"status": "something_random"},
+    )
+
+    assert response.status_code == 422
+
+
+
+def test_invoice_creation_records_initial_status(client, db_session):
+    response = client.post(
+        "/api/v1/invoices",
+        json={
+            "invoice_number": "INV-AUDIT-1",
+            "vendor_name": "Audit Test Vendor",
+            "total_amount": "1000.00",
+        },
+    )
+
+    assert response.status_code == 201
+
+    invoice_id = response.json()["id"]
+
+    history = db_session.scalars(
+        select(InvoiceStatusHistory).where(
+            InvoiceStatusHistory.invoice_id == invoice_id
+        )
+    ).all()
+
+    assert len(history) == 1
+    assert history[0].previous_status is None
+    assert history[0].new_status == "received"
+
+
+def test_status_update_records_history(client, db_session):
+    create_response = client.post(
+        "/api/v1/invoices",
+        json={
+            "invoice_number": "INV-AUDIT-2",
+            "vendor_name": "Audit Test Vendor",
+            "total_amount": "1000.00",
+        },
+    )
+
+    invoice_id = create_response.json()["id"]
+
+    update_response = client.patch(
+        f"/api/v1/invoices/{invoice_id}/status",
+        json={"status": "processing"},
+    )
+
+    assert update_response.status_code == 200
+
+    history = db_session.scalars(
+        select(InvoiceStatusHistory)
+        .where(InvoiceStatusHistory.invoice_id == invoice_id)
+        .order_by(InvoiceStatusHistory.changed_at)
+    ).all()
+
+    assert len(history) == 2
+    assert history[0].new_status == "received"
+    assert history[1].previous_status == "received"
+    assert history[1].new_status == "processing"
+
+
+
+def test_get_invoice_history_returns_status_records(client):
+    create_response = client.post(
+        "/api/v1/invoices",
+        json={
+            "invoice_number": "INV-HISTORY-1",
+            "vendor_name": "History Test Vendor",
+            "total_amount": "1000.00",
+        },
+    )
+
+    assert create_response.status_code == 201
+
+    invoice_id = create_response.json()["id"]
+
+    update_response = client.patch(
+        f"/api/v1/invoices/{invoice_id}/status",
+        json={"status": "processing"},
+    )
+
+    assert update_response.status_code == 200
+
+    history_response = client.get(
+        f"/api/v1/invoices/{invoice_id}/history"
+    )
+
+    assert history_response.status_code == 200
+
+    history = history_response.json()
+
+    assert len(history) == 2
+
+    transitions = {
+        (record["previous_status"], record["new_status"])
+        for record in history
+    }
+
+    assert (None, "received") in transitions
+    assert ("received", "processing") in transitions
+
+
+
+
+def test_get_invoice_history_for_missing_invoice_returns_404(client):
+    missing_invoice_id = uuid4()
+
+    response = client.get(
+        f"/api/v1/invoices/{missing_invoice_id}/history"
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Invoice not found"
